@@ -1,5 +1,5 @@
 from services.project1_clients import fetch_customer
-from core.mapper import internal_support_to_hubspot
+from core.mapper import internal_support_to_hubspot_customer
 from connections.redis_connection import redis
 from models.HubspotContact import HubspotContact
 from models.InternalCustomer import InternalCustomer
@@ -31,10 +31,10 @@ async def sync_customer():
                 print("Already synced:", internal_cust.email)
                 continue
 
-            print("Create_contact called for:", internal_cust.email)
-            print("Create_contact called for:", internal_cust.company)
+            # print("Create_contact called for:", internal_cust.email)
+            # print("Create_contact called for:", internal_cust.company)
 
-            hubspot_customer = internal_support_to_hubspot(internal_cust)
+            hubspot_customer = internal_support_to_hubspot_customer(internal_cust)
             result = await create_contact(hubspot_customer)
 
             redis.set(redis_key, result["id"])
