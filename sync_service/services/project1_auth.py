@@ -21,7 +21,7 @@ async def login_to_project():
 
 async def get_project_token():
     token=redis.get(TOKEN_KEY)
-    print("Err")
+    print("Err:",token)
     if token:
         return token
     return await login_to_project()

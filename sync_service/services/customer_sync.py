@@ -5,6 +5,7 @@ from models.HubspotContact import HubspotContact
 from models.InternalCustomer import InternalCustomer
 from services.hubspot_client import create_contact
 import re
+from connections.minimal_mapper import get_customer_hubspot_id,set_customer_mapping
 
 EMAIL_REGEX = r"^[\w\.-]+@[\w\.-]+\.\w+$"
 
@@ -25,9 +26,8 @@ async def sync_customer():
                 raise ValueError("Invalid email format")
             
             internal_cust = InternalCustomer(**cust)
-
-            redis_key = f"Customer:{internal_cust.email}"
-            if redis.exists(redis_key):
+            hubspot_id=await get_customer_hubspot_id(internal_cust.email)
+            if hubspot_id:
                 print("Already synced:", internal_cust.email)
                 continue
 
@@ -37,7 +37,7 @@ async def sync_customer():
             hubspot_customer = internal_support_to_hubspot_customer(internal_cust)
             result = await create_contact(hubspot_customer)
 
-            redis.set(redis_key, result["id"])
+            await set_customer_mapping(internal_cust.email,result["id"])
             synced.append(internal_cust.email)
 
         except Exception as e:

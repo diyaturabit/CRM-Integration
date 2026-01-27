@@ -12,3 +12,4 @@ class InternalTickets(BaseModel):
     customer_email: str
     customer_name: Optional[str]
     customer_company: Optional[str]
+    

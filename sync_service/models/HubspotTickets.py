@@ -5,8 +5,8 @@ from datetime import datetime
 class HubspotTicket(BaseModel):
     subject: str
     content: Optional[str] = None
-    hs_pipeline: str   # must be real pipeline ID
-    hs_pipeline_stage: str 
-     
-def parse_created_at(dt_str: str):
-    return datetime.strptime(dt_str, "%a, %d %b %Y %H:%M:%S GMT")
+    hs_pipeline: str
+    hs_pipeline_stage: str
+    hs_ticket_priority: str
+    internal_ticket_id: Optional[str] 
+    

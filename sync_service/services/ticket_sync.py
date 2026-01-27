@@ -5,50 +5,19 @@ from core.mapper import internal_support_to_hubspot_ticket
 from models.InternalTickets import InternalTickets
 from models.HubspotContact import HubspotContact
 from connections.redis_connection import redis
-
-# HubSpot configuration
-HUBSPOT_PIPELINE_ID = "0"   # Replace with your actual pipeline ID
-HUBSPOT_STAGE_ID = "1"      # Replace with your actual stage ID
+from connections.minimal_mapper import get_ticket_hubspot_id,set_ticket_mapping,get_customer_hubspot_id,set_customer_mapping
 
 
-# async def sync_customers():
-#     """Sync customers from Project 1 to HubSpot and store contact IDs in Redis"""
-#     customers_data = await fetch_customer()
-#     customers = customers_data.get("customers", [])
-
-#     for cust in customers:
-#         email = cust["email"]
-
-#         # Skip if already in Redis
-#         if redis.exists(f"Customer:{email}"):
-#             continue
-
-#         # Create contact in HubSpot
-#         hubspot_contact = HubspotContact(
-#             email=email,
-#             firstname=cust.get("name", ""),
-#             company=cust.get("company", "")
-#         )
-
-#         try:
-#             result = await create_contact(hubspot_contact)
-#             contact_id = result["id"]
-
-#             # Store in Redis
-#             redis.set(f"Customer:{email}", contact_id)
-#             print(f"Customer synced: {email} → HubSpot ID {contact_id}")
-
-#         except Exception as e:
-#             print(f"Failed to sync customer {email}: {e}")
-
+HUBSPOT_PIPELINE_ID = "0" 
+HUBSPOT_STAGE_ID = "1"    
 
 async def sync_tickets():
-    """Sync tickets from Project 1 to HubSpot and associate with contacts"""
     tickets_data = await fetch_tickets()
     customers_data = await fetch_customer()
-    customers = {c["id"]: c for c in customers_data.get("customers", [])}
 
     tickets = tickets_data.get("tickets", [])
+    customers = {c["id"]: c for c in customers_data.get("customers", [])}
+
     synced = []
     failed = []
 
@@ -56,76 +25,65 @@ async def sync_tickets():
         try:
             customer = customers.get(t["customer_id"])
             if not customer:
-                raise Exception("Customer not found")
-
-            # Enrich ticket
-            enriched_ticket = {
-                **t,
-                "customer_email": customer["email"],
-                "customer_name": customer.get("name"),
-                "customer_company": customer.get("company"),
-                "hs_pipeline": HUBSPOT_PIPELINE_ID,
-                "hs_pipeline_stage": HUBSPOT_STAGE_ID
-            }
-
-            # Create internal ticket object
-            internal_ticket = InternalTickets(**enriched_ticket)
-            print(f"Processing ticket: {internal_ticket.title}")
-
-            # Check Redis cache
-            cache_key = f"Tickets:{internal_ticket.id}"
-            if redis.exists(cache_key):
-                print(f"Already synced: {internal_ticket.id}")
+                failed.append({"ticket": t, "error": "Customer not found"})
                 continue
 
-            # Map to HubSpot ticket
-            hubspot_ticket = internal_support_to_hubspot_ticket(internal_ticket)
-            hubspot_ticket.hs_pipeline = HUBSPOT_PIPELINE_ID
-            hubspot_ticket.hs_pipeline_stage = HUBSPOT_STAGE_ID
-
-            # Create ticket in HubSpot
-            try:
-                result = await create_tickets(hubspot_ticket)
-                ticket_id = result["id"]
-                print(f"Created HubSpot ticket: {ticket_id}")
-            except Exception as e:
-                raise Exception(f"HubSpot ticket creation failed: {e}")
-
-            # Get contact ID from Redis
-            contact_id = redis.get(f"Customer:{internal_ticket.customer_email}")
+            contact_id = await get_customer_hubspot_id(customer["email"])
             if not contact_id:
-                raise Exception("Customer not synced in HubSpot")
+                hubspot_customer = HubspotContact(
+                    email=customer["email"],
+                    firstname=customer.get("name"),
+                    company=customer.get("company")
+                )
+                contact_resp = await create_contact(hubspot_customer)
+                contact_id = contact_resp.get("id")
+                await set_customer_mapping(customer["email"], contact_id)
+                print(f"✅ Created contact: {customer['email']} → {contact_id}")
 
-            # Decode if bytes
-            if isinstance(contact_id, bytes):
-                contact_id = contact_id.decode()
+    
+            internal_ticket = InternalTickets(
+                **t,
+                customer_email=customer["email"],
+                customer_name=customer.get("name"),
+                customer_company=customer.get("company"),
+                hs_pipeline=HUBSPOT_PIPELINE_ID,
+                hs_pipeline_stage=t.get("status",HUBSPOT_STAGE_ID),
+                
+            )
+            print("DB priority:", t.get("priority"))
 
-            # Associate ticket with contact
-            try:
-                await associate_ticket_with_contact(ticket_id, contact_id)
-            except Exception as e:
-                raise Exception(f"Association failed: {e}")
+            ticket_id = await get_ticket_hubspot_id(internal_ticket.id)
+            if ticket_id:
+                print(f"Already synced ticket: {internal_ticket.id}")
+                synced.append(internal_ticket.id)
+                continue
 
-            # Cache ticket sync
-            redis.set(cache_key, ticket_id)
+            hubspot_ticket = internal_support_to_hubspot_ticket(internal_ticket)
+            result = await create_tickets(hubspot_ticket)
+
+            if not result or "id" not in result:
+                raise Exception("Ticket creation failed")
+
+            ticket_id = result["id"]
+
+            await associate_ticket_with_contact(ticket_id, contact_id)
+            print(f"✅ Ticket '{internal_ticket.title}' associated with '{customer['email']}'")
+
+
+            await set_ticket_mapping(internal_ticket.id, ticket_id)
             synced.append(internal_ticket.id)
 
         except Exception as e:
-            print(f"ERROR for ticket '{t.get('title')}': {e}")
+            print(f"❌ ERROR ticket '{t.get('title')}': {e}")
             failed.append({"ticket": t, "error": str(e)})
 
     return {"synced": synced, "failed": failed}
 
+async def sync_latest_ticket():
+    pass
 
-# async def main():
-#     print("Syncing customers...")
-#     await sync_customers()
-#     print("Syncing tickets...")
-#     result = await sync_tickets()
-#     print("Sync complete")
-#     print("Synced tickets:", result["synced"])
-#     print("Failed tickets:", result["failed"])
-
-
-# if __name__ == "__main__":
-#     asyncio.run(main())
+if __name__ == "__main__":
+    result = asyncio.run(sync_tickets())
+    print("Sync complete")
+    print("Synced tickets:", result["synced"])
+    print("Failed tickets:", result["failed"])
