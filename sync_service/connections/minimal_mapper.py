@@ -1,7 +1,4 @@
 import redis.asyncio as redis
-
-
-
 redis = redis.from_url("redis://localhost", decode_responses=True)
 
 

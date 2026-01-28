@@ -1,4 +1,4 @@
-from services.project1_clients import fetch_customer
+from services.project1_clients import fetch_customer,fetch_customer_id
 from core.mapper import internal_support_to_hubspot_customer
 from connections.redis_connection import redis
 from models.HubspotContact import HubspotContact
@@ -50,4 +50,40 @@ async def sync_customer():
     return {
         "synced": synced,
         "failed": failed
+    }
+
+async def customer_by_id(customer: dict):
+    customer_id = customer.get("customer_id")
+    if not customer_id:
+        return {
+            "status": 400,
+            "detail": "customer id required"
+        }
+
+    customer_data = await fetch_customer_id(customer_id)
+
+    if not is_valid_email(customer_data.get("email")):
+        raise ValueError("Invalid email format")
+
+    # ✅ explicit mapping (THIS FIXES EVERYTHING)
+    internal_cust = InternalCustomer(
+        id=customer_data["id"],
+        name=customer_data.get("name"),
+        email=customer_data.get("email"),
+        company=customer_data.get("company"),
+        age=customer_data.get("age"),
+    )
+
+    hubspot_id = await get_customer_hubspot_id(internal_cust.email)
+    if hubspot_id:
+        return {"status": "already_synced"}
+
+    hubspot_customer = internal_support_to_hubspot_customer(internal_cust)
+    result = await create_contact(hubspot_customer)
+
+    await set_customer_mapping(internal_cust.email, result["id"])
+
+    return {
+        "status": "synced",
+        "email": internal_cust.email
     }
