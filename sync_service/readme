@@ -1,0 +1,155 @@
+CRM Integration Project (FastAPI + HubSpot)
+
+This project is a simple CRM integration built using FastAPI, Streamlit, and HubSpot APIs.
+The main goal is to sync customers and tickets between an internal system (Project 1) and HubSpot, and keep them updated automatically.
+
+I built this project to understand real-world API integration, authentication, syncing logic, and basic CRM workflows.
+
+🚀 What this project does
+✅ Customers
+
+Fetch customers from Project 1
+
+Create customers in HubSpot
+
+Update customer details in HubSpot when updated internally
+
+Delete customers if needed
+
+✅ Tickets
+
+Fetch tickets from Project 1
+
+Create tickets in HubSpot
+
+Associate tickets with contacts
+
+Update tickets in HubSpot when updated internally
+
+Sync priority, status, title, and description
+
+✅ UI (Streamlit)
+
+View customers and tickets
+
+Update tickets directly from the UI
+
+Admin users can update ticket status
+
+Automatic sync to HubSpot after update
+
+🛠️ Tech Stack
+
+Backend: FastAPI
+
+Frontend: Streamlit
+
+HTTP Client: httpx
+
+CRM: HubSpot
+
+Auth: JWT + Bearer Token
+
+Language: Python
+
+📁 Project Structure (simplified)
+CRM Integration/
+│
+├── sync_service/
+│   ├── api/
+│   │   ├── customers.py
+│   │   └── tickets.py
+│   │
+│   ├── services/
+│   │   ├── hubspot_client.py
+│   │   ├── ticket_sync.py
+│   │   ├── customer_sync.py
+│   │   └── project1_client.py
+│   │
+│   ├── models/
+│   │   └── internal_models.py
+│   │
+│   └── main.py
+│
+├── streamlit_app/
+│   └── app.py
+│
+├── .env
+├── requirements.txt
+└── README.md
+
+🔐 Authentication
+
+Project 1 APIs use JWT Bearer tokens
+
+Token is fetched once and reused for API calls
+
+HubSpot uses Private App Access Token
+
+Make sure your .env file contains:
+
+HUBSPOT_ACCESS_TOKEN=your_token_here
+PROJECT1_BASE_URL=http://localhost:5000
+
+🔄 How syncing works (simple explanation)
+
+Data is fetched from Project 1 (customers or tickets)
+
+Internal IDs are stored and mapped to HubSpot IDs
+
+On update:
+
+Internal system is updated first
+
+Latest data is fetched
+
+HubSpot record is updated using the mapped HubSpot ID
+
+If HubSpot ID is missing, update happens only internally
+
+▶️ How to run the project
+1️⃣ Install dependencies
+pip install -r requirements.txt
+
+2️⃣ Run FastAPI backend
+uvicorn main:app --reload
+
+3️⃣ Run Streamlit app
+streamlit run app.py
+
+🧪 Status codes & behavior
+
+200 OK → Updated successfully
+
+updated_internal_only → HubSpot ID not found
+
+Errors are logged clearly in the console
+
+🧠 Things I focused on
+
+Keeping the code simple
+
+Avoiding over-engineering
+
+Making API calls reusable
+
+Clear logging for debugging
+
+Realistic CRM behavior (not mock logic)
+
+📌 Future Improvements
+
+Add background jobs for syncing
+
+Better error handling for HubSpot rate limits
+
+Webhooks instead of polling
+
+Role-based access control in UI
+
+Tests for sync logic
+
+👤 Author
+
+Built by Diya
+This project is part of learning real-world backend development and CRM integrations.

@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from services.ticket_sync import sync_tickets,sync_latest_ticket,sync_ticket_byid
+from services.ticket_sync import sync_tickets,sync_latest_ticket,sync_ticket_byid,ticket_delete,update_ticket
 
 router=APIRouter()
 
@@ -16,3 +16,11 @@ async def sync_latest():
 async def sync_ticket_by_id(payload:dict):
     return await sync_ticket_byid(payload)
 
+@router.delete("/ticket_delete")
+async def delete_ticket_byid(payload:dict):
+    return await ticket_delete(payload)
+
+
+@router.put("/update_ticket")
+async def update_ticket_byid(payload:dict):
+    return await update_ticket(payload)

@@ -7,6 +7,7 @@ HUBSPOT_URL_CONTACTS="https://api.hubapi.com/crm/v3/objects/contacts"
 
 HUBSPOT_URL_TICKETS="https://api.hubapi.com/crm/v3/objects/tickets"
 
+
 headers = {
         "Authorization": f"Bearer {HUBSPOT_TOKEN}",
         "Content-Type": "application/json"
@@ -53,19 +54,7 @@ async def create_contact(customer: HubspotContact):
     return response.json()
 
 
-async def create_tickets(ticket:HubspotTicket):
-    # url = "https://api.hubapi.com/crm/v3/objects/tickets"
-
-    # payload = {
-    #     "properties": {
-    #         "subject": ticket.subject,
-    #         "content": ticket.content,
-    #         "hs_pipeline": ticket.hs_pipeline,
-    #         "hs_pipeline_stage": ticket.hs_pipeline_stage,
-    #         "hs_ticket_priority": ticket.hs_ticket_priority,
-    #         "internal_ticket_id": ticket.internal_ticket_id
-    #     }
-    # }
+async def create_tickets(ticket:HubspotTicket):   
     payload={
         "properties" : ticket.dict(exclude=None)
     }
@@ -78,8 +67,6 @@ async def create_tickets(ticket:HubspotTicket):
     response.raise_for_status()
     print(f"✅ HubSpot ticket created: {ticket.subject}")
     return response.json()
-
-
 
 async def associate_ticket_with_contact(ticket_id: str, contact_id: str):
     
@@ -140,3 +127,46 @@ async def update_contact_properties(email: str, properties: dict):
         update_resp = await client.patch(update_url, json=update_payload, headers=headers)
         update_resp.raise_for_status()
         return update_resp.json()
+
+async def delete_hubspot_contact(hubspot_id: str):
+    url = f"https://api.hubapi.com/crm/v3/objects/contacts/{hubspot_id}"
+    # token=await get_project_token()
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.delete(url, headers=headers)
+        print("Deleteting customer...")
+        if resp.status_code == 404:
+            print("HubSpot contact already deleted")
+            return
+
+        resp.raise_for_status()
+       
+async def delete_hubspot_ticket(hubspot_id: str):
+    url = f"https://api.hubapi.com/crm/v3/objects/tickets/{hubspot_id}"
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.delete(url, headers=headers)
+        print("Delete ticket...")
+        if resp.status_code == 404:
+            print("HubSpot ticket already deleted")
+            return
+
+        resp.raise_for_status()
+       
+
+async def update_hubspot_contact(hubspot_id: str, payload: dict):
+    url = f"https://api.hubapi.com/crm/v3/objects/contacts/{hubspot_id}"
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.patch(url, headers=headers, json=payload)
+        resp.raise_for_status()
+        return resp.json()
+
+
+async def update_hubspot_ticket(hubspot_id: str, payload: dict):
+    url = f"https://api.hubapi.com/crm/v3/objects/tickets/{hubspot_id}"
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        resp = await client.patch(url, headers=headers, json=payload)
+        resp.raise_for_status()
+        return resp.json()
+

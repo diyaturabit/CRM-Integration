@@ -1,11 +1,12 @@
-from services.project1_clients import fetch_customer,fetch_customer_id
+from services.project1_clients import fetch_customer,fetch_customer_id,delete_customer_id,update_customer_id
 from core.mapper import internal_support_to_hubspot_customer
 from connections.redis_connection import redis
 from models.HubspotContact import HubspotContact
 from models.InternalCustomer import InternalCustomer
-from services.hubspot_client import create_contact
+from services.hubspot_client import create_contact,delete_hubspot_contact,update_hubspot_contact
 import re
 from connections.minimal_mapper import get_customer_hubspot_id,set_customer_mapping
+from fastapi import HTTPException
 
 EMAIL_REGEX = r"^[\w\.-]+@[\w\.-]+\.\w+$"
 
@@ -55,24 +56,20 @@ async def sync_customer():
 async def customer_by_id(customer: dict):
     customer_id = customer.get("customer_id")
     if not customer_id:
-        return {
-            "status": 400,
-            "detail": "customer id required"
-        }
+        return {"status": 400, "detail": "customer id required"}
 
-    customer_data = await fetch_customer_id(customer_id)
+    resp = await fetch_customer_id(customer_id)
+    customer_data = resp.get("customer")
+    print("fetch_customer_id response:", customer_data)
+
+
+    if not customer_data:
+        raise Exception("Customer not found")
 
     if not is_valid_email(customer_data.get("email")):
         raise ValueError("Invalid email format")
 
-    # ✅ explicit mapping (THIS FIXES EVERYTHING)
-    internal_cust = InternalCustomer(
-        id=customer_data["id"],
-        name=customer_data.get("name"),
-        email=customer_data.get("email"),
-        company=customer_data.get("company"),
-        age=customer_data.get("age"),
-    )
+    internal_cust = InternalCustomer(**customer_data)
 
     hubspot_id = await get_customer_hubspot_id(internal_cust.email)
     if hubspot_id:
@@ -87,3 +84,61 @@ async def customer_by_id(customer: dict):
         "status": "synced",
         "email": internal_cust.email
     }
+
+async def delete_customer(customer: dict):
+    customer_id = customer.get("customer_id")
+    if not customer_id:
+        return {"status": 400, "detail": "customer id is required"}
+
+    # 1️⃣ fetch customer BEFORE deleting
+    customer_data = await fetch_customer_id(customer_id)
+    customer=customer_data.get("customer")
+    if not customer:
+        raise HTTPException(status_code=404, detail="Customer not found")
+    email = customer["email"]
+
+   
+    hubspot_id = await get_customer_hubspot_id(email)
+    if hubspot_id:
+        await delete_hubspot_contact(hubspot_id)
+        redis.delete(f"Customer:{email}")
+
+    await delete_customer_id(customer_id)
+
+    return {
+        "status": "deleted",
+        "email": email,
+        "hubspot_deleted": bool(hubspot_id)
+    }
+
+
+
+async def update_customer(customer: dict):
+    customer_id = customer.get("customer_id")
+    if not customer_id:
+        return {"status": 400, "detail": "customer id required"}
+
+    await update_customer_id(customer_id, customer)
+
+    resp = await fetch_customer_id(customer_id)
+    customer_data = resp.get("customer")
+
+    if not customer_data:
+        raise Exception("Customer not found")
+
+    internal_cust = InternalCustomer(**customer_data)
+    email = internal_cust.email
+
+    hubspot_id = await get_customer_hubspot_id(email)
+    if hubspot_id:
+        hubspot_payload = {
+            "properties": internal_support_to_hubspot_customer(internal_cust).__dict__
+        }
+        await update_hubspot_contact(hubspot_id, hubspot_payload)
+
+    return {
+        "status": "updated",
+        "customer_id": customer_id,
+        "hubspot_updated": bool(hubspot_id)
+    }
+

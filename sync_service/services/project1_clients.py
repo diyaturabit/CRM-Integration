@@ -2,88 +2,85 @@ import httpx
 from services.project1_auth import get_project_token
 from config import PROJECT1_URL
 
-async def fetch_customer():
-    token=await get_project_token()
-    headers={
-        "Authorization":f"Bearer {token}",
-        "Content-Type":"application/json"
+async def _request(method: str, url: str, payload: dict | None = None):
+    token = await get_project_token()
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json"
     }
 
     async with httpx.AsyncClient(timeout=30.0) as client:
-        response=await client.get(
-            f"{PROJECT1_URL}/customer/get_customer",
-            headers=headers
+        response = await client.request(
+            method,
+            url,
+            headers=headers,
+            json=payload
         )
-        print("Fetched")
         response.raise_for_status()
         return response.json()
-    
+
+async def fetch_customer():
+    print("Fetched customers")
+    return await _request("GET", f"{PROJECT1_URL}/customer/get_customer")
+
+
+async def fetch_customer_id(customer_id: int):
+    print("Fetching customer via id directly...")
+    return await _request(
+        "GET",
+        f"{PROJECT1_URL}/customer/customers/{customer_id}"
+    )
+
+
+async def update_customer_id(customer_id: int, payload: dict):
+    return await _request(
+        "PUT",
+        f"{PROJECT1_URL}/customer/update_customer/{customer_id}",
+        payload
+    )
+
+
+async def delete_customer_id(customer_id: int):
+    print("Deleting customer...")
+    return await _request(
+        "DELETE",
+        f"{PROJECT1_URL}/customer/delete_customer/{customer_id}"
+    )
 
 async def fetch_tickets():
-    token=await get_project_token()
-    headers={
-        "Authorization":f"Bearer {token}",
-        "Content-Type":"application/json"
-    }   
+    print("Tickets fetching")
+    return await _request("GET", f"{PROJECT1_URL}/ticket/tickets")
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        response=await client.get(
-            f"{PROJECT1_URL}/ticket/tickets",
-            headers=headers
-        )
-        
-        print("Tickets fetching")
-        response.raise_for_status()
-        return response.json()
-    
+
+async def fetch_ticket_by_id(ticket_id: int):
+    print("Fetching ticket via id directly...")
+    return await _request(
+        "GET",
+        f"{PROJECT1_URL}/ticket/tickets/{ticket_id}"
+    )
+
+
+async def update_ticket_id(ticket_id: int, payload: dict):
+    return await _request(
+        "PUT",
+        f"{PROJECT1_URL}/ticket/update_ticket/{ticket_id}",
+        payload
+    )
+
+
+async def delete_ticket_id(ticket_id: int):
+    print("Deleting ticket...")
+    return await _request(
+        "DELETE",
+        f"{PROJECT1_URL}/ticket/delete_ticket/{ticket_id}"
+    )
+
+
 async def fetch_latest_ticket():
-    token=await get_project_token()
-    headers={
-        "Authorization":f"Bearer {token}",
-        "Content-Type":"application/json"
-    }   
+    data = await fetch_tickets()
+    tickets = data.get("tickets", [])
 
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        response=await client.get(
-            f"{PROJECT1_URL}/ticket/tickets",
-            headers=headers
-        )
-        response.raise_for_status()
-        print("Fetching latest ticket")
-        tickets=response.json().get("tickets",[])
-        if not tickets:
-            return None
-        latest_ticket = max(tickets, key=lambda t: t["created_at"])
-        return latest_ticket
+    if not tickets:
+        return None
 
-
-async def fetch_ticket_by_id(ticket_id:int):
-    token=await get_project_token()
-    headers={
-        "Authorization":f"Bearer {token}",
-        "Content-type":"application/json"
-    }
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        response=await client.get(
-            f"{PROJECT1_URL}/ticket/tickets/{ticket_id}",
-            headers=headers
-        )
-        response.raise_for_status()
-        print("Fetching ticket via id directly...")
-        return response.json()
-
-async def fetch_customer_id(customer_id:int):
-    token= await get_project_token()
-    headers={
-        "Authorization":f"Bearer {token}",
-        "Content-type":"application/json"
-    }
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        response=await client.get(
-            f"{PROJECT1_URL}/customer/customers/{customer_id}",
-            headers=headers
-        )
-        response.raise_for_status()
-        print("Fetching customer via id directly...")
-        return response.json()
-
+    return max(tickets, key=lambda t: t["created_at"])
