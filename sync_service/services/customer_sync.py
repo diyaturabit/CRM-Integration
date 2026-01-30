@@ -3,7 +3,7 @@ from core.mapper import internal_support_to_hubspot_customer
 from connections.redis_connection import redis
 from models.HubspotContact import HubspotContact
 from models.InternalCustomer import InternalCustomer
-from services.hubspot_client import create_contact,delete_hubspot_contact,update_hubspot_contact
+from services.hubspot_client import create_contact,delete_hubspot_contact,update_hubspot_contact,fetch_hubspot_contacts
 import re
 from connections.minimal_mapper import get_customer_hubspot_id,set_customer_mapping
 from fastapi import HTTPException
@@ -122,19 +122,21 @@ async def update_customer(customer: dict):
 
     resp = await fetch_customer_id(customer_id)
     customer_data = resp.get("customer")
-
+    print("Customer Update:",customer_data)
     if not customer_data:
         raise Exception("Customer not found")
 
     internal_cust = InternalCustomer(**customer_data)
     email = internal_cust.email
-
+    print("Email",email)
     hubspot_id = await get_customer_hubspot_id(email)
+    print("HUBSPOT ID :",hubspot_id)
     if hubspot_id:
         hubspot_payload = {
             "properties": internal_support_to_hubspot_customer(internal_cust).__dict__
         }
         await update_hubspot_contact(hubspot_id, hubspot_payload)
+        print("Hubspot payload:",hubspot_payload)
 
     return {
         "status": "updated",
@@ -142,3 +144,29 @@ async def update_customer(customer: dict):
         "hubspot_updated": bool(hubspot_id)
     }
 
+
+
+async def create_customer_directly(payload:dict):
+    hubspot_contact=HubspotContact(
+        email=payload.get("email"),
+        firstname=payload.get("name"),  
+        company=payload.get("company"))
+    result=await create_contact(hubspot_contact)
+    print("Results:",result)
+    return {
+        "status":"created or existing",
+        "hubspot_id":result["id"]
+    }
+
+async def get_hubspot_customers():
+    contacts = await fetch_hubspot_contacts()
+
+    return [
+        {
+            "id": c["id"],
+            "email": c["properties"].get("email"),
+            "name": c["properties"].get("firstname")
+        }
+        for c in contacts
+        if c["properties"].get("email")
+    ]

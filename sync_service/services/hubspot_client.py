@@ -170,3 +170,18 @@ async def update_hubspot_ticket(hubspot_id: str, payload: dict):
         resp.raise_for_status()
         return resp.json()
 
+async def fetch_hubspot_contacts():
+    params = {
+        "limit": 100,
+        "properties": ["email", "firstname"]
+    }
+
+    async with httpx.AsyncClient(timeout=30) as client:
+        res = await client.get(
+            HUBSPOT_URL_CONTACTS,
+            headers=headers,
+            params=params
+        )
+
+    res.raise_for_status()
+    return res.json().get("results", [])

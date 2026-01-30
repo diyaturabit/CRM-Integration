@@ -3,6 +3,7 @@ from services.project1_clients import fetch_tickets, fetch_customer,fetch_latest
 from services.hubspot_client import create_contact, create_tickets, associate_ticket_with_contact,delete_hubspot_ticket,update_hubspot_ticket
 from core.mapper import internal_support_to_hubspot_ticket
 from models.InternalTickets import InternalTickets
+from models.HubspotTickets import HubspotTicket
 from models.HubspotContact import HubspotContact
 from connections.redis_connection import redis
 from connections.minimal_mapper import get_ticket_hubspot_id,set_ticket_mapping,get_customer_hubspot_id,set_customer_mapping
@@ -166,6 +167,7 @@ async def update_ticket(ticket: dict):
             "hubspot_updated": False
         }
 
+
     # ✅ ADD DEFAULT VALUE (NO PYDANTIC CHANGE)
     ticket_data.setdefault("customer_company", "")
 
@@ -188,4 +190,35 @@ async def update_ticket(ticket: dict):
         "status": "updated",
         "ticket_id": ticket_id,
         "hubspot_updated": bool(hubspot_ticket_id)
+    }
+
+
+async def create_ticket_directly(payload: dict):
+    email = payload.get("email")
+    if not email:
+        raise ValueError("Email is required")
+
+    # 1️⃣ Get contact ID from HubSpot using email
+    contact_id = await get_customer_hubspot_id(email)
+    if not contact_id:
+        raise Exception("HubSpot contact not found")
+
+    # 2️⃣ Create ticket
+    ticket = HubspotTicket(
+        subject=payload.get("title"),
+        content=payload.get("description"),
+        priority=payload.get("priority", "LOW"),
+        hs_pipeline_stage=HUBSPOT_STAGE_ID
+    )
+
+    ticket_resp = await create_tickets(ticket)
+    ticket_id = ticket_resp["id"]
+
+    # 3️⃣ Associate ticket with contact
+    await associate_ticket_with_contact(ticket_id, contact_id)
+
+    return {
+        "status": "ticket created",
+        "ticket_id": ticket_id,
+        "contact_id": contact_id
     }

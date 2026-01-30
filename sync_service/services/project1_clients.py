@@ -84,3 +84,6 @@ async def fetch_latest_ticket():
         return None
 
     return max(tickets, key=lambda t: t["created_at"])
+
+# @router.get("/hubspot/customers")
+
