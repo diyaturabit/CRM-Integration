@@ -1,6 +1,6 @@
 import asyncio
 from services.project1_clients import fetch_tickets, fetch_customer,fetch_latest_ticket,fetch_ticket_by_id,delete_ticket_id,fetch_customer_id,update_ticket_id
-from services.hubspot_client import create_contact, create_tickets, associate_ticket_with_contact,delete_hubspot_ticket,update_hubspot_ticket
+from services.hubspot_client import create_contact, create_tickets, associate_ticket_with_contact,delete_hubspot_ticket,update_hubspot_ticket,fetch_hubspot_contacts
 from core.mapper import internal_support_to_hubspot_ticket
 from models.InternalTickets import InternalTickets
 from models.HubspotTickets import HubspotTicket
@@ -8,6 +8,7 @@ from models.HubspotContact import HubspotContact
 from connections.redis_connection import redis
 from connections.minimal_mapper import get_ticket_hubspot_id,set_ticket_mapping,get_customer_hubspot_id,set_customer_mapping
 from fastapi import HTTPException
+import uuid
 
 HUBSPOT_PIPELINE_ID = "0" 
 HUBSPOT_STAGE_ID = "1"    
@@ -149,15 +150,15 @@ async def ticket_delete(ticket:dict):
             "ticket_id": ticket_id,
             "hubspot_deleted": bool(hubspot_id)
     }
+
 async def update_ticket(ticket: dict):
     ticket_id = ticket.get("ticket_id")
     if not ticket_id:
         return {"status": 400, "detail": "ticket id required"}
 
-    # 1️⃣ Update ticket in internal service
+  
     await update_ticket_id(ticket_id, ticket)
 
-    # 2️⃣ Fetch updated ticket
     ticket_data = await fetch_ticket_by_id(ticket_id)
     print("Ticket_data:", ticket_data)
 
@@ -168,17 +169,15 @@ async def update_ticket(ticket: dict):
         }
 
 
-    # ✅ ADD DEFAULT VALUE (NO PYDANTIC CHANGE)
     ticket_data.setdefault("customer_company", "")
 
-    # 3️⃣ Convert to model
+   
     internal_ticket = InternalTickets(**ticket_data)
 
-    # 4️⃣ Get HubSpot ticket ID
     hubspot_ticket_id = await get_ticket_hubspot_id(ticket_id)
     print("HubSpot ID:", hubspot_ticket_id)
 
-    # 5️⃣ Update HubSpot ticket
+
     if hubspot_ticket_id:
         hubspot_payload = {
             "properties": internal_support_to_hubspot_ticket(internal_ticket).__dict__
@@ -195,26 +194,37 @@ async def update_ticket(ticket: dict):
 
 async def create_ticket_directly(payload: dict):
     email = payload.get("email")
+    title = payload.get("title")
+    description = payload.get("description")
+    priority = payload.get("priority", "LOW")
+
     if not email:
         raise ValueError("Email is required")
 
-    # 1️⃣ Get contact ID from HubSpot using email
+    if not title:
+        raise ValueError("Ticket title is required")
+
+    priority = priority.upper()
+    if priority not in {"LOW", "MEDIUM", "HIGH"}:
+        priority = "LOW"
+
     contact_id = await get_customer_hubspot_id(email)
     if not contact_id:
-        raise Exception("HubSpot contact not found")
+        raise Exception(f"HubSpot contact not found for email: {email}")
 
-    # 2️⃣ Create ticket
+
     ticket = HubspotTicket(
         subject=payload.get("title"),
         content=payload.get("description"),
-        priority=payload.get("priority", "LOW"),
-        hs_pipeline_stage=HUBSPOT_STAGE_ID
-    )
-
+        hs_ticket_priority=payload.get("priority", "LOW"),
+        hs_pipeline="0",                    
+        hs_pipeline_stage=HUBSPOT_STAGE_ID, 
+        internal_ticket_id=str(uuid.uuid4()) 
+)
     ticket_resp = await create_tickets(ticket)
     ticket_id = ticket_resp["id"]
 
-    # 3️⃣ Associate ticket with contact
+
     await associate_ticket_with_contact(ticket_id, contact_id)
 
     return {
@@ -222,3 +232,21 @@ async def create_ticket_directly(payload: dict):
         "ticket_id": ticket_id,
         "contact_id": contact_id
     }
+
+def contacts_for_dropdown(contacts):
+    dropdown = {}
+
+    for c in contacts:
+        props = c.get("properties", {})
+        email = props.get("email")
+        if not email:
+            continue
+
+        label = (
+            f"{props.get('firstname', '')} "
+            f"({email})"
+        ).strip()
+
+        dropdown[label] = c["id"]
+
+    return dropdown

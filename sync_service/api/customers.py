@@ -11,7 +11,7 @@ async def sync_customers_endpoint():
 async def sync_customers_directly(payload:dict):
     return await create_customer_directly(payload)
 
-@router.post("/hubspot/customers")
+@router.get("/hubspot/customers")
 async def hubspot_customers():
     return await get_hubspot_customers()
 
