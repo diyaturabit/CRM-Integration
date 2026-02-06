@@ -10,3 +10,13 @@ class HubspotTicket(BaseModel):
     hs_ticket_priority: str
     internal_ticket_id: Optional[str] 
     
+
+class TicketPayload(BaseModel):
+    title: str
+    description: str | None = None
+    priority: Optional[str] = "Low"
+    email:str
+
+class CreateTicketRequest(BaseModel):
+    payload: TicketPayload
+    hubspot_contact_id: str  | None = None  

@@ -1,5 +1,5 @@
 import asyncio
-from services.project1_clients import fetch_tickets, fetch_customer,fetch_latest_ticket,fetch_ticket_by_id,delete_ticket_id,fetch_customer_id,update_ticket_id
+from services.project1_clients import fetch_tickets, fetch_customer,fetch_latest_ticket,fetch_ticket_by_id,delete_ticket_id,fetch_customer_id,update_ticket_id,create_ticket
 from services.hubspot_client import create_contact, create_tickets, associate_ticket_with_contact,delete_hubspot_ticket,update_hubspot_ticket,fetch_hubspot_contacts
 from core.mapper import internal_support_to_hubspot_ticket
 from models.InternalTickets import InternalTickets
@@ -28,6 +28,72 @@ def build_internal_ticket_for_single_id(ticket: dict, customer: dict) -> Interna
         hs_pipeline=HUBSPOT_PIPELINE_ID,
         hs_pipeline_stage=ticket.get("status", HUBSPOT_STAGE_ID),
     )
+
+
+async def get_customer_by_email(email: str):
+    customers = await fetch_customer()
+    for c in customers.get("customers", []):
+        if c.get("email") == email:
+            return c
+    return None
+
+async def create_ticket_and_sync(payload: dict):
+    print("🚀 create_ticket_and_sync CALLED with payload:", payload)
+    email = payload.get("email")
+    title = payload.get("title")
+    description = payload.get("description")
+
+    if not email or not title:
+        raise HTTPException(status_code=400, detail="email and title required")
+
+
+    priority = payload.get("priority", "Low").capitalize()
+    if priority not in {"Low", "Medium", "High"}:
+        priority = "Low"
+
+    customer = await get_customer_by_email(email)
+    if not customer:
+        raise HTTPException(status_code=404, detail="Customer not found")
+
+    customer_id = customer["id"]
+
+ 
+    db_resp = await create_ticket({
+        "title": title,
+        "description": description,
+        "priority": priority,
+        "customer_id": customer_id
+    })
+    db_ticket_id = db_resp["ticket_id"]
+
+
+    contact_id = await get_customer_hubspot_id(email)
+    if not contact_id:
+        raise HTTPException(status_code=404, detail="HubSpot contact not found")
+
+    internal_ticket_id = str(uuid.uuid4())
+
+    hubspot_ticket = HubspotTicket(
+        subject=title,
+        content=description,
+        hs_ticket_priority=priority.upper(),
+        hs_pipeline=HUBSPOT_PIPELINE_ID,
+        hs_pipeline_stage=HUBSPOT_STAGE_ID,
+        internal_ticket_id=internal_ticket_id
+    )
+
+    hs_resp = await create_tickets(hubspot_ticket)
+    hubspot_ticket_id = hs_resp["id"]
+
+    await associate_ticket_with_contact(hubspot_ticket_id, contact_id)
+
+    await set_ticket_mapping(db_ticket_id, hubspot_ticket_id)
+
+    return {
+        "status": "success",
+        "internal_ticket_db_id": db_ticket_id,
+        "hubspot_ticket_id": hubspot_ticket_id
+    }
 
 
 async def sync_single_ticket(ticket: dict, customer_map: dict,is_single_id=False):

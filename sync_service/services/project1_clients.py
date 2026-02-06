@@ -24,6 +24,13 @@ async def fetch_customer():
     return await _request("GET", f"{PROJECT1_URL}/customer/get_customer")
 
 
+
+
+# async def create_customer():
+#     print("Creating customers")
+#     return await _request("POST", f"{PROJECT1_URL}/customer//create_ticket")
+
+
 async def fetch_customer_id(customer_id: int):
     print("Fetching customer via id directly...")
     return await _request(
@@ -51,6 +58,10 @@ async def fetch_tickets():
     print("Tickets fetching")
     return await _request("GET", f"{PROJECT1_URL}/ticket/tickets")
 
+
+async def create_ticket(payload:dict):
+    print("Creating tickets")
+    return await _request("POST", f"{PROJECT1_URL}/ticket/create_ticket",payload=payload)
 
 async def fetch_ticket_by_id(ticket_id: int):
     print("Fetching ticket via id directly...")

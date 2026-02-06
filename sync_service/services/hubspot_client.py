@@ -52,10 +52,9 @@ async def create_contact(customer: HubspotContact):
     response.raise_for_status()
     return response.json()
 
-
 async def create_tickets(ticket:HubspotTicket):   
     payload={
-        "properties" : ticket.dict(exclude=None)
+        "properties" : ticket.dict(exclude_none=True)
     }
     async with httpx.AsyncClient() as client:
         response = await client.post(HUBSPOT_URL_TICKETS, json=payload, headers=headers)

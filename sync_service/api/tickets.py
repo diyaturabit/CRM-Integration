@@ -1,5 +1,6 @@
 from fastapi import APIRouter
-from services.ticket_sync import sync_tickets,sync_latest_ticket,sync_ticket_byid,ticket_delete,update_ticket,create_ticket_directly
+from services.ticket_sync import sync_tickets,sync_latest_ticket,sync_ticket_byid,ticket_delete,update_ticket,create_ticket_directly,create_ticket_and_sync
+from models.HubspotTickets import CreateTicketRequest
 
 router=APIRouter()
 
@@ -10,6 +11,11 @@ async def sync_tickets_endpoint():
 @router.post("/create_ticketdirectly")
 async def create_ticket_direc(payload:dict):
     return await create_ticket_directly(payload)
+
+@router.post("/create_tickets")
+async def create_ticket_endpoint(request: CreateTicketRequest):
+    payload = request.payload.dict()
+    return await create_ticket_and_sync(payload=payload)
 
 @router.post("/latest")
 async def sync_latest():
