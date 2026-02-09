@@ -316,3 +316,25 @@ def contacts_for_dropdown(contacts):
         dropdown[label] = c["id"]
 
     return dropdown
+
+
+# @router.get("/tickets")
+async def view_tickets_endpoint():
+    tickets_resp = await fetch_tickets()
+    customers_resp = await fetch_customer()
+
+    customer_map = {c["id"]: c for c in customers_resp.get("customers", [])}
+
+    # Format tickets without syncing
+    formatted_tickets = []
+    for ticket in tickets_resp.get("tickets", []):
+        customer = customer_map.get(ticket.get("customer_id"))
+        formatted_tickets.append({
+            "id": ticket["id"],
+            "title": ticket["title"],
+            "priority": ticket["priority"],
+            "status": ticket["status"],
+            "customer_name": customer["name"] if customer else "Unknown"
+        })
+
+    return {"tickets": formatted_tickets}

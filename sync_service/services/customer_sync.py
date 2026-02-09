@@ -59,6 +59,7 @@ async def customer_by_id(customer: dict):
         return {"status": 400, "detail": "customer id required"}
 
     resp = await fetch_customer_id(customer_id)
+    print(f"Response",resp)
     customer_data = resp.get("customer")
     print("fetch_customer_id response:", customer_data)
 
