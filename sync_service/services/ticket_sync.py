@@ -318,7 +318,7 @@ def contacts_for_dropdown(contacts):
     return dropdown
 
 
-# @router.get("/tickets")
+
 async def view_tickets_endpoint():
     tickets_resp = await fetch_tickets()
     customers_resp = await fetch_customer()

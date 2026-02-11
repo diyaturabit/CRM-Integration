@@ -12,11 +12,53 @@ headers = {
         "Content-Type": "application/json"
     }
 
-async def create_contact(customer: HubspotContact):
+# async def create_contact(customer: HubspotContact):
     
+#     payload = {
+#         "properties": customer.dict(exclude_none=True)
+#     }
+
+#     async with httpx.AsyncClient(timeout=30.0) as client:
+#         response = await client.post(
+#             HUBSPOT_URL_CONTACTS,
+#             json=payload,
+#             headers=headers
+#         )
+
+#     if response.status_code == 409:
+#         print("ℹ️ Contact already exists, fetching ID")
+
+#         search_payload = {
+#             "filterGroups": [{
+#                 "filters": [{
+#                     "propertyName": "email",
+#                     "operator": "EQ",
+#                     "value": customer.email
+#                 }]
+#             }],
+#             "limit": 1
+#         }
+#         async with httpx.AsyncClient(timeout=30) as client:
+#             search = await client.post(
+#                 f"{HUBSPOT_URL_CONTACTS}/search",
+#                 json=search_payload,
+#                 headers=headers
+#             )
+
+#         search.raise_for_status()
+#         results = search.json().get("results", [])
+#         return {"id": results[0]["id"]}
+
+#     response.raise_for_status()
+#     return response.json()
+
+async def create_contact(customer: HubspotContact):
+
     payload = {
         "properties": customer.dict(exclude_none=True)
     }
+
+    print("Sending to HubSpot:", payload)
 
     async with httpx.AsyncClient(timeout=30.0) as client:
         response = await client.post(
@@ -24,6 +66,9 @@ async def create_contact(customer: HubspotContact):
             json=payload,
             headers=headers
         )
+
+    print("HubSpot Status:", response.status_code)
+    print("HubSpot Response:", response.text)
 
     if response.status_code == 409:
         print("ℹ️ Contact already exists, fetching ID")
@@ -38,6 +83,7 @@ async def create_contact(customer: HubspotContact):
             }],
             "limit": 1
         }
+
         async with httpx.AsyncClient(timeout=30) as client:
             search = await client.post(
                 f"{HUBSPOT_URL_CONTACTS}/search",
@@ -45,12 +91,14 @@ async def create_contact(customer: HubspotContact):
                 headers=headers
             )
 
+        print("Search Response:", search.text)
         search.raise_for_status()
         results = search.json().get("results", [])
         return {"id": results[0]["id"]}
 
     response.raise_for_status()
     return response.json()
+
 
 async def create_tickets(ticket:HubspotTicket):   
     payload={

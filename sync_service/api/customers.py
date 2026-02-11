@@ -1,11 +1,28 @@
 from fastapi import APIRouter,HTTPException
-from services.customer_sync import sync_customer,customer_by_id,delete_customer,update_customer,create_customer_directly,get_hubspot_customers
-
+from services.customer_sync import sync_customer,customer_by_id,delete_customer,update_customer,create_customer_directly,get_hubspot_customers,view_customers_endpoint,create_customer_and_sync
+from models.HubspotContact import HubspotContact
 router=APIRouter()
 
 @router.post("/customers")
 async def sync_customers_endpoint():
     return await sync_customer()
+
+@router.get("/get_customers")
+async def get_customers_endpoint():
+    return await view_customers_endpoint()
+
+# @router.post("/crea_customers")
+# async def customer_create(request: HubspotContact):
+#     return await create_customer_and_sync(request.dict())
+# @router.post("/crea_customers")
+# async def customer_create(request: HubspotContact):
+#     return await create_customer_and_sync(request.model_dump())
+
+@router.post("/crea_customers")
+async def create_customer_sync(payload: dict):
+    return await create_customer_and_sync(payload)
+
+
 
 @router.post("/create_customers")
 async def sync_customers_directly(payload:dict):

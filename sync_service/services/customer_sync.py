@@ -1,4 +1,4 @@
-from services.project1_clients import fetch_customer,fetch_customer_id,delete_customer_id,update_customer_id
+from services.project1_clients import fetch_customer,fetch_customer_id,delete_customer_id,update_customer_id,create_customer
 from core.mapper import internal_support_to_hubspot_customer
 from connections.redis_connection import redis
 from models.HubspotContact import HubspotContact
@@ -12,6 +12,86 @@ EMAIL_REGEX = r"^[\w\.-]+@[\w\.-]+\.\w+$"
 
 def is_valid_email(email: str) -> bool:
     return re.match(EMAIL_REGEX, email) is not None
+
+# async def create_customer_and_sync(payload: dict):
+#     print("🚀 CALLED with:", payload)
+
+#     firstname = payload.get("firstname")
+#     email = payload.get("email")
+#     company = payload.get("company")
+#     age = payload.get("age")   # ✅ ADD THIS
+
+#     if not firstname or not email or not age:
+#         raise HTTPException(
+#             status_code=400,
+#             detail="firstname, email and age are required"
+#         )
+
+#     if not is_valid_email(email):
+#         raise HTTPException(status_code=400, detail="Invalid email format")
+
+#     # 1️⃣ Create INTERNAL customer
+#     internal_resp = await create_customer({
+#         "name": firstname,
+#         "email": email,
+#         "company": company,
+#         "age": age   # ✅ Now this works
+#     })
+
+#     print("Internal Response:", internal_resp)
+
+#     internal_customer_id = internal_resp.get("customer_id")
+
+#     # 2️⃣ Create HubSpot contact
+#     hubspot_contact = HubspotContact(
+#         email=email,
+#         firstname=firstname,
+#         company=company
+#     )
+
+#     hs_resp = await create_contact(hubspot_contact)
+
+#     print("HubSpot Response:", hs_resp)
+
+#     return {
+#         "status": "success",
+#         "internal_customer_id": internal_customer_id,
+#         "hubspot_contact_id": hs_resp.get("id")
+#     }
+
+
+
+
+async def create_customer_and_sync(payload: dict):
+    """
+    1️⃣ Creates customer in Project 1 DB
+    2️⃣ Creates contact in HubSpot
+    3️⃣ Returns both IDs
+    """
+
+    # 🔹 Step 1: Store in internal DB
+    db_response = await create_customer(payload)
+
+    if not db_response or "customer_id" not in db_response:
+        raise Exception("Failed to create customer in database")
+
+    customer_id = db_response["customer_id"]
+
+    # 🔹 Step 2: Create contact in HubSpot
+    hubspot_customer = HubspotContact(
+        email=payload["email"],
+        firstname=payload["name"],
+        company=payload["company"]
+    )
+
+    hubspot_response = await create_contact(hubspot_customer)
+    hubspot_contact_id = hubspot_response.get("id")
+
+    return {
+        "status": "created_and_synced",
+        "customer_id": customer_id,
+        "hubspot_contact_id": hubspot_contact_id
+    }
 
 
 async def sync_customer():
@@ -171,3 +251,20 @@ async def get_hubspot_customers():
         for c in contacts
         if c["properties"].get("email")
     ]
+
+async def view_customers_endpoint():
+    customers_resp = await fetch_customer()
+
+    formatted_customers = []
+
+    for customer in customers_resp.get("customers", []):
+        formatted_customers.append({
+            "id": customer.get("id"),
+            "name": customer.get("name"),
+            "email": customer.get("email"),
+            "company": customer.get("company")
+        })
+
+    return {
+        "customers": formatted_customers
+    }
