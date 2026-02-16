@@ -30,10 +30,9 @@ async def sync_latest():
 async def sync_ticket_by_id(payload:dict):
     return await sync_ticket_byid(payload)
 
-@router.delete("/ticket_delete")
-async def delete_ticket_byid(payload:dict):
-    return await ticket_delete(payload)
-
+@router.delete("/ticket_delete/{ticket_id}")
+async def delete_ticket_byid(ticket_id: int):
+    return await ticket_delete(ticket_id)
 
 @router.put("/update_ticket")
 async def update_ticket_byid(payload:dict):

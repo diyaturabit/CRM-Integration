@@ -86,6 +86,12 @@ async def create_customer_and_sync(payload: dict):
 
     hubspot_response = await create_contact(hubspot_customer)
     hubspot_contact_id = hubspot_response.get("id")
+    await set_customer_mapping(customer_id, hubspot_contact_id)
+    value = redis.get(f"customer:{customer_id}")
+    print("Stored mapping:", value)
+
+
+
 
     return {
         "status": "created_and_synced",
@@ -167,6 +173,7 @@ async def customer_by_id(customer: dict):
     }
 
 async def delete_customer(customer: dict):
+    print("Calling customer function")
     customer_id = customer.get("customer_id")
     if not customer_id:
         return {"status": 400, "detail": "customer id is required"}
@@ -174,8 +181,8 @@ async def delete_customer(customer: dict):
     # 1️⃣ fetch customer BEFORE deleting
     customer_data = await fetch_customer_id(customer_id)
     customer=customer_data.get("customer")
-    if not customer:
-        raise HTTPException(status_code=404, detail="Customer not found")
+    # if not customer:
+    #     raise HTTPException(status_code=404, detail="Customer not found")
     email = customer["email"]
 
    
@@ -262,7 +269,8 @@ async def view_customers_endpoint():
             "id": customer.get("id"),
             "name": customer.get("name"),
             "email": customer.get("email"),
-            "company": customer.get("company")
+            "company": customer.get("company"),
+            "age":customer.get("age")
         })
 
     return {

@@ -37,8 +37,20 @@ async def get_customer_by_email(email: str):
             return c
     return None
 
+# from database_connectivity.connectivity import execute_query
+# import mysql.connector
+# async def get_customer_by_email(email: str):
+#     sql = "SELECT * FROM customers WHERE email = %s LIMIT 1"
+#     result = await execute_query(sql, (email,))
+    
+#     if result:
+#         return result[0]
+#     return None
+
 async def create_ticket_and_sync(payload: dict):
+
     print("🚀 create_ticket_and_sync CALLED with payload:", payload)
+
     email = payload.get("email")
     title = payload.get("title")
     description = payload.get("description")
@@ -46,31 +58,36 @@ async def create_ticket_and_sync(payload: dict):
     if not email or not title:
         raise HTTPException(status_code=400, detail="email and title required")
 
-
     priority = payload.get("priority", "Low").capitalize()
     if priority not in {"Low", "Medium", "High"}:
         priority = "Low"
 
+    # 🔹 Get customer
     customer = await get_customer_by_email(email)
     if not customer:
         raise HTTPException(status_code=404, detail="Customer not found")
 
     customer_id = customer["id"]
 
- 
+    # 🔹 Get HubSpot Contact ID from Redis (FIXED)
+    contact_id = await get_customer_hubspot_id(customer_id)
+    print("Contact id:", contact_id)
+
+    if not contact_id:
+        raise HTTPException(status_code=404, detail="HubSpot contact not found")
+
+    # 🔹 Now create DB ticket (after validation)
     db_resp = await create_ticket({
         "title": title,
         "description": description,
         "priority": priority,
         "customer_id": customer_id
     })
+
     db_ticket_id = db_resp["ticket_id"]
+    print("db_ticket_id:", db_ticket_id)
 
-
-    contact_id = await get_customer_hubspot_id(email)
-    if not contact_id:
-        raise HTTPException(status_code=404, detail="HubSpot contact not found")
-
+    # 🔹 Create HubSpot ticket
     internal_ticket_id = str(uuid.uuid4())
 
     hubspot_ticket = HubspotTicket(
@@ -86,7 +103,6 @@ async def create_ticket_and_sync(payload: dict):
     hubspot_ticket_id = hs_resp["id"]
 
     await associate_ticket_with_contact(hubspot_ticket_id, contact_id)
-
     await set_ticket_mapping(db_ticket_id, hubspot_ticket_id)
 
     return {
@@ -194,28 +210,70 @@ async def sync_latest_ticket():
     except Exception as e:
         return {"status": "error", "message": str(e)}
 
-async def ticket_delete(ticket:dict):
-        ticket_id=ticket.get("ticket_id")
-        if not ticket_id:
-            return {"status": 400, "detail": "ticket id is required"}
+# async def ticket_delete(ticket:dict):
+#         ticket_id=ticket.get("ticket_id")
+#         if not ticket_id:
+#             return {"status": 400, "detail": "ticket id is required"}
         
-        ticket_data=await fetch_ticket_by_id(ticket_id)
+#         ticket_data=await fetch_ticket_by_id(ticket_id)
         
-        # customer_data = await fetch_ticket_by_id(ticket_id)
-        ticket=ticket_data.get("ticket")
-        if not ticket:
-            raise HTTPException(status_code=404, detail="Ticket not found")
-        # email = customer["email"]
-        hubspot_id= await get_ticket_hubspot_id(ticket_id)
-        if hubspot_id:
-            await delete_hubspot_ticket(hubspot_id)
-            redis.delete(f"Ticket:{ticket_id}")
-        await delete_ticket_id(ticket_id)
-        return {
-            "status": "deleted",
-            "ticket_id": ticket_id,
-            "hubspot_deleted": bool(hubspot_id)
+#         # customer_data = await fetch_ticket_by_id(ticket_id)
+#         ticket=ticket_data.get("ticket")
+#         if not ticket:
+#             raise HTTPException(status_code=404, detail="Ticket not found")
+#         # email = customer["email"]
+#         hubspot_id= await get_ticket_hubspot_id(ticket_id)
+#         if hubspot_id:
+#             await delete_hubspot_ticket(hubspot_id)
+#             redis.delete(f"Ticket:{ticket_id}")
+#         await delete_ticket_id(ticket_id)
+#         return {
+#             "status": "deleted",
+#             "ticket_id": ticket_id,
+#             "hubspot_deleted": bool(hubspot_id)
+#     }
+
+
+async def ticket_delete(ticket_id: int):
+
+    # 1️⃣ Check if ticket exists
+    ticket_data = await fetch_ticket_by_id(ticket_id)
+    print("Ticket data response:", ticket_data)
+    ticket = ticket_data.get("ticket")
+    print(f"Ticket for deletion:",ticket)
+
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    hubspot_id = await get_ticket_hubspot_id(ticket_id)
+
+    await delete_ticket_id(ticket_id)
+
+    if hubspot_id:
+        await delete_hubspot_ticket(hubspot_id)
+    # 2️⃣ Delete from DB first (source of truth)
+    await delete_ticket_id(ticket_id)
+
+    # 3️⃣ Delete from HubSpot
+    hubspot_deleted = False
+    hubspot_id = await get_ticket_hubspot_id(ticket_id)
+    print(f"Hubspot id :",hubspot_id)
+
+    if hubspot_id:
+        await delete_hubspot_ticket(hubspot_id)
+        hubspot_deleted = True
+
+    # 4️⃣ Clear Redis
+    redis.delete(f"Ticket:{ticket_id}")
+
+    return {
+        "status": "deleted",
+        "ticket_id": ticket_id,
+        "hubspot_deleted": hubspot_deleted,
+        "database_deleted": True
     }
+
+
+
 
 async def update_ticket(ticket: dict):
     ticket_id = ticket.get("ticket_id")
@@ -334,7 +392,9 @@ async def view_tickets_endpoint():
             "title": ticket["title"],
             "priority": ticket["priority"],
             "status": ticket["status"],
-            "customer_name": customer["name"] if customer else "Unknown"
+            "customer_name": customer["name"] if customer else "Unknown",
+            "created_at":ticket["created_at"],
+            "customer_email":customer["email"]
         })
 
     return {"tickets": formatted_tickets}
