@@ -239,32 +239,32 @@ async def ticket_delete(ticket_id: int):
     # 1️⃣ Check if ticket exists
     ticket_data = await fetch_ticket_by_id(ticket_id)
     print("Ticket data response:", ticket_data)
-    ticket = ticket_data.get("ticket")
-    print(f"Ticket for deletion:",ticket)
-
-    if not ticket:
+    if not ticket_data:
         raise HTTPException(status_code=404, detail="Ticket not found")
+    
+
     hubspot_id = await get_ticket_hubspot_id(ticket_id)
+    print("Hubspot id of ticket:",hubspot_id)
+
+
+    hubspot_deleted=False
+    if hubspot_id:
+        await delete_hubspot_ticket(hubspot_id)
+        hubspot_deleted=True
 
     await delete_ticket_id(ticket_id)
 
-    if hubspot_id:
-        await delete_hubspot_ticket(hubspot_id)
-    # 2️⃣ Delete from DB first (source of truth)
-    await delete_ticket_id(ticket_id)
+    # ticket = ticket_data.get("ticket")
+    # print(f"Ticket for deletion:",ticket)
 
-    # 3️⃣ Delete from HubSpot
-    hubspot_deleted = False
-    hubspot_id = await get_ticket_hubspot_id(ticket_id)
-    print(f"Hubspot id :",hubspot_id)
 
-    if hubspot_id:
-        await delete_hubspot_ticket(hubspot_id)
-        hubspot_deleted = True
+    
+    # await delete_ticket_id(ticket_id)
+
 
     # 4️⃣ Clear Redis
     redis.delete(f"Ticket:{ticket_id}")
-
+    print("Ticket Successfully Deleted")
     return {
         "status": "deleted",
         "ticket_id": ticket_id,
